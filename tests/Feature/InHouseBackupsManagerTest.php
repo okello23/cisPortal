@@ -6,6 +6,7 @@ use App\Livewire\InHouseBackupsManager;
 use App\Models\InHouseBackupConfiguration;
 use App\Models\SupportSystem;
 use App\Models\User;
+use App\Support\InHouseBackupStatusService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Process;
 use Livewire\Livewire;
@@ -91,7 +92,8 @@ class InHouseBackupsManagerTest extends TestCase
 
         Process::fake([
             '*' => Process::result(
-                "1729000000.000\t10485760\tlabspars_2026-10-15_10-00-00.sql.gz\n",
+                "1729000000.000\t10485760\tlabspars_2026-10-15_10-00-00.sql.gz\n"
+                ."1728000000.000\t10485760\tlabspars_2026-10-14_10-00-00.sql\n",
                 '',
                 0
             ),
@@ -115,16 +117,37 @@ class InHouseBackupsManagerTest extends TestCase
             'status' => 'active',
         ]);
 
+        $gzip = 'labspars_2026-10-15_10-00-00.sql.gz';
+        $sql = 'labspars_2026-10-14_10-00-00.sql';
+
         Livewire::actingAs($user)
             ->test(InHouseBackupsManager::class)
             ->call('showBackupHistory', $configuration->id)
-            ->assertSee('labspars_2026-10-15_10-00-00.sql.gz');
+            ->assertSeeHtml(route('infrastructure.in-house-backups.download-backup', [$configuration, $gzip]))
+            ->assertSeeHtml(route('infrastructure.in-house-backups.download-backup', [$configuration, $sql]));
 
         Process::assertRan(function ($process) {
             $command = implode(' ', $process->command);
 
             return str_contains($command, "find '/backup/inhouse_systems/labspars'");
         });
+
+        $this->mock(InHouseBackupStatusService::class, function ($mock) use ($gzip): void {
+            $mock->shouldReceive('backupSize')->once()->with('labspars', $gzip)->andReturn(7);
+            $mock->shouldReceive('streamBackup')->once()->with('labspars', $gzip)->andReturnUsing(function (): void {
+                echo 'db dump';
+            });
+        });
+
+        $url = route('infrastructure.in-house-backups.download-backup', [$configuration, $gzip]);
+        $response = $this->actingAs($user)->get($url)
+            ->assertDownload($gzip)
+            ->assertHeader('Content-Type', 'application/gzip')
+            ->assertHeader('Content-Length', '7');
+        $this->assertSame('db dump', $response->streamedContent());
+
+        $unauthorized = User::factory()->create(['role' => 'none', 'active' => true]);
+        $this->actingAs($unauthorized)->get($url)->assertForbidden();
     }
 
     public function test_shows_permission_denied_in_modal_when_permission_error_occurs(): void
