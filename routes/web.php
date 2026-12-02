@@ -22,6 +22,7 @@ use App\Http\Controllers\NutritionThemeController;
 use App\Http\Controllers\RoleManagementController;
 use App\Http\Middleware\EnsurePasswordIsCurrent;
 use App\Http\Middleware\EnsureWorkspaceAccess;
+use App\Support\InHouseBackupStatusService;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PublicDashboardController::class, 'home'])->name('home');
@@ -98,6 +99,9 @@ Route::middleware('auth')->group(function () {
             ->name('infrastructure.alis-remote-backup-keys.download-backup');
         Route::get('/infrastructure/in-house-backups', [InHouseBackupController::class, 'index'])->name('infrastructure.in-house-backups.index');
         Route::get('/infrastructure/in-house-backups/{configuration}/download-script', [InHouseBackupController::class, 'downloadScript'])->name('infrastructure.in-house-backups.download-script');
+        Route::get('/infrastructure/in-house-backups/{configuration}/backups/{filename}', [InHouseBackupController::class, 'downloadBackup'])
+            ->where('filename', InHouseBackupStatusService::BACKUP_FILENAME_PATTERN)
+            ->name('infrastructure.in-house-backups.download-backup');
         Route::get('/lists/{list}', [ManagerListController::class, 'index'])->name('lists.index');
         Route::post('/lists/{list}', [ManagerListController::class, 'store'])->name('lists.store');
         Route::put('/lists/{list}/{id}', [ManagerListController::class, 'update'])->name('lists.update');
